@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@lokascript/domains": "^7.2.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "tsup": "^9.0.0",
     "typescript": "^5.0.0",
     "vitest": "^5.1.2"
