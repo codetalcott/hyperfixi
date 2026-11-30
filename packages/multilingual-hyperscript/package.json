@@ -129,7 +129,7 @@
     "@lokascript/hyperscript-adapter": "^7.6.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "tsup": "^9.0.0",
     "typescript": "^5.0.0"
   },
