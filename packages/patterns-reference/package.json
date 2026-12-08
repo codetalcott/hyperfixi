@@ -66,12 +66,12 @@
   "homepage": "https://github.com/codetalcott/hyperfixi/tree/main/packages/patterns-reference#readme",
   "dependencies": {
     "@lokascript/semantic": "^7.6.0",
-    "better-sqlite3": "^13.0.3"
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
     "@hyperfixi/engine": "^7.6.0",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "hyperscript.org": "0.9.94",
     "jsdom": "^31.0.1",
     "tsup": "^9.0.0",

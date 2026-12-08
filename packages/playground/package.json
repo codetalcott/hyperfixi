@@ -14,7 +14,7 @@
     "@lokascript/semantic": "^7.6.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "vite": "^8.3.5"
+    "@types/node": "^26.6.11",
+    "vite": "^8.4.1"
   }
 }
