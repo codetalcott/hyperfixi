@@ -15,6 +15,10 @@ docs-internal/
 **/*.min.js
 package-lock.json
 
+# Generated (packages/testing-framework/tools/generate-language-reference.ts) and compared
+# with the generator's output byte for byte.
+docs/languages/
+
 # The engine's acceptance oracle: upstream _hyperscript's tests, vendored unmodified
 # (packages/engine/upstream-suite/vendor/README.md).
 packages/engine/upstream-suite/vendor/

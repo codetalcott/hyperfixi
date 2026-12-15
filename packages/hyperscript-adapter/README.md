@@ -42,6 +42,9 @@ or a regional one (see [Bundle Options](#bundle-options)):
 
 English keywords mixed into another language (`on click alternar .active`) read too.
 
+Writing in Spanish: the [Spanish reference](https://github.com/codetalcott/hyperfixi/blob/main/docs/languages/es.md)
+has the words and whole lines beside their English. The other languages have no such page yet.
+
 See the [live demo](https://lokascript-docs.fly.dev/multilingual-plugin/) for interactive examples.
 
 ### Node.js / Bundlers

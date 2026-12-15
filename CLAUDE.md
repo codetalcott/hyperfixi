@@ -459,6 +459,12 @@ listed and on a listed case that now passes. Run the regeneration tools from
   `shipped-sources-localized` (each source under a non-English `lang` must translate to
   English both engines parse) and `shipped-examples-execution` (the DOM each example handler
   leaves on the engine, against upstream).
+- **Language reference** (`language-reference.test.ts`, in `test:shipped-sources` too).
+  `docs/languages/<code>.md` is generated: never edit it by hand. A line is on the page only if
+  the command-shape oracle passes it and the adapter reads it the same way, and a word only if
+  such a line holds it. A change to core's reference or hover examples, a profile's vocabulary or
+  a render changes the page: run `npx tsx tools/generate-language-reference.ts` and commit it.
+  What no data holds (grammar notes, small words) is in `NOTES` in `tools/language-reference.ts`.
 
 ## Releases
 

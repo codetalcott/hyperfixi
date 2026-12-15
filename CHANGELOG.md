@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **[A Spanish reference](docs/languages/es.md): the words and whole lines, beside their English.**
+  What the docs had for a writer was word lists. The page is generated from core's reference and
+  hover examples; a line is on it only if its translation reads back to the same parse, through
+  `translate()` and through the adapter, and a word only if such a line holds it. CI fails when
+  the page is not what the generator writes. It lists the forms that keep an English word and the
+  ones Spanish does not have yet. No native speaker has reviewed the wording.
+
 - **`@hyperfixi/engine/next-words`: what the grammar takes at a cursor.** The code the language
   server completes with (`createCompleter(engine).nextWords(text)`: the words the parser asks
   for at the end of a text, each kept only if the engine then reads it) moved from
