@@ -481,15 +481,16 @@ jobs:
           rm -rf node_modules/@hyperfixi node_modules/@lokascript
           npm install
 
-      # Three gates over the sources we ship, in the one job that runs on an
+      # Four gates over the sources we ship, in the one job that runs on an
       # examples/docs-only diff: the list of English sources the engine rejects
       # (shrink-only), the sources written in another language (each must
       # translate to English upstream and the engine parse), and the execution
       # sweep (the DOM each example handler leaves on the engine, against
-      # upstream). They also run in testing-framework's own suite, which a diff
-      # that touches only examples/ never reaches. (A fourth, core's
+      # upstream), and the generated docs/languages/ pages, which must be what
+      # their generator writes today. They also run in testing-framework's own suite, which a diff
+      # that touches only examples/ never reaches. (A fifth, core's
       # recovered-parse validity gate, left with core's parser in Phase C4.)
-      - name: Shipped-sources gates (engine, localized, execution)
+      - name: Shipped-sources gates (engine, localized, execution, language reference)
         run: npm run test:shipped-sources --prefix packages/testing-framework
 
   # ============================================

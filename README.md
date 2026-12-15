@@ -123,6 +123,7 @@ native speakers.) Two writeups go deep:
 **Going deeper:**
 
 - [AGENTS.md](./AGENTS.md) -- emitting hyperscript from an LLM agent: the validate/repair/compile loop
+- [Hyperscript in Spanish](./docs/languages/es.md) -- the words, and 240-odd lines beside their English, checked in CI
 - [Architecture](./docs/ARCHITECTURE.md) -- monorepo structure, package map, bundle tiers
 - [DSL framework](./packages/framework/docs/DOMAIN_AUTHOR_GUIDE.md) -- build your own multilingual DSL
 - [About this project](./docs/ABOUT.md) -- motivation, experiment notes, current gaps
