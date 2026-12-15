@@ -203,6 +203,7 @@ The first word is the one the lines below use. The others are read too.
 - `on change put my value into #preview` = `al cambio poner mi valor en #preview`
 - `on scroll from window add .scrolled to #header` = `al desplazamiento de ventana agregar .scrolled a #header`
 - `on keydown from document log event.key` = `a la tecla abajo de documento registrar event.key`
+- `on click or touchstart toggle .open on #menu` = `al clic o toqueempezar alternar .open en #menu`
 - `on load repeat forever toggle .on then wait 1s end` = `a la carga repetir siempre alternar .on entonces esperar 1s fin`
 - `on click fetch /api/user as json then put its name into #name` = `al clic buscar "/api/user" como json entonces poner su name en #name`
 

@@ -46,6 +46,11 @@ const MODIFIER_KEYWORDS: Record<string, 'debounce' | 'throttle'> = {
   throttle: 'throttle',
 };
 
+/** `debounced` or `throttled`, which every language writes in English. */
+export function isTimedModifierWord(token: LanguageToken): boolean {
+  return !EXCLUDED_FIRST_KINDS.has(token.kind) && token.value.toLowerCase() in MODIFIER_KEYWORDS;
+}
+
 /**
  * Surface-token sequences meaning `once`. Longest-match-first per start
  * token. Provenance: packages/i18n/src/dictionaries/{ru,uk,vi}.ts key `once`

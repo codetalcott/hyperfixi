@@ -142,6 +142,23 @@ here. Did you mean "toggle"?`. Not covered: a misspelling that is a legal name w
 
 ### Fixed
 
+- **A translated `on click or touchstart` listened for an event that does not exist.** Spanish wrote
+  `al clic o toqueempezar …` and read it back as `on click or toqueempezar`: `translate()` said
+  nothing, and a page got a console warning and a handler that ran on click only. After `or`,
+  `@lokascript/semantic` knew a native word only if the tokenizer did or it was one of 18 common
+  events. The rest (touch, pointer, `mouseenter`, `keypress`, `dblclick`, `unload`) were kept as
+  written or refused. An event after `or` is now read as a handler's only event is. Two losses in
+  the same code had no message anywhere, and were in English input to `translate()` too:
+  - **A list of three or more events kept its first two** (`on click or keyup or blur`). It keeps
+    them all.
+  - **What follows a later event went to the first.** `on click or submit from #b` listens for
+    `submit` on `#b`, and came out as `on click from #b or submit`. A later event's own source,
+    parameters, or `debounced at` / `throttled at` is now refused with a `LossyTranslationError`:
+    a translation has nowhere to keep it yet. **A page that has one in another language stops
+    running it** (it ran on the wrong element or timing) and the console says so.
+
+  English on a page was never affected: the engine reads it directly.
+
 - **MCP `get_diagnostics` no longer offers a spelling fix for a word that is only in the wrong
   place.** Its "did you mean" from the grammar took any word the engine stopped on for a
   misspelling, so a real word in the wrong place got the nearest word one letter away:

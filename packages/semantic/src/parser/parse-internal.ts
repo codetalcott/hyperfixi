@@ -11,7 +11,6 @@ import type {
   SemanticNode,
   EventHandlerSemanticNode,
   SemanticValue,
-  SemanticRole,
   LanguageToken,
   Diagnostic,
 } from '../types';
@@ -39,7 +38,7 @@ import {
   tryParseProgram,
 } from './block-parser';
 import { eventNameTranslations, nativeEventNames } from '../patterns/event-handler';
-import { findEventModifierPhrase } from './event-modifier-lift';
+import { findEventModifierPhrase, isTimedModifierWord } from './event-modifier-lift';
 import { KNOWN_EVENTS, WAITABLE_EVENT_WORDS, matchEventParamPhrase } from './event-words';
 import {
   stripDoNotThrowModifier,
@@ -53,8 +52,11 @@ import { BLOCK_HEAD_ACTIONS } from './loop-heads';
 import { isBodyCommandWord } from './sov-clause';
 import {
   applyModifiers,
+  domEventName,
   extractStandaloneModifiers,
+  handlerEventName,
   hasSOVEventMarkerHead,
+  isSourceMarkerToken,
   stripAsyncModifier,
 } from './event-heads';
 import { buildCommand, tryParsePseudoCommand } from './clause-heads';
@@ -452,14 +454,7 @@ export function parseInternal(state: ParserState, input: string, language: strin
           );
           if (joined) reparsed = joined.node;
         }
-        const event = reparsed?.roles.get('event' as SemanticRole);
-        const eventName =
-          event?.type === 'expression'
-            ? event.raw
-            : event && 'value' in event
-              ? String(event.value)
-              : undefined;
-        const named = eventName?.toLowerCase();
+        const named = handlerEventName(reparsed)?.toLowerCase();
         // The event's own spelling right before the phrase: its keyword or
         // English name, or any native form the head reads as it — a coinage
         // (de `mausbewegen`), several words (ar `ضغط المفتاح`), an unspaced
@@ -501,9 +496,10 @@ export function parseInternal(state: ParserState, input: string, language: strin
   // parses — then re-attach the extra event(s) as `additionalEvents`. The source
   // event is preserved (moved to additionalEvents), so fidelity is intact, and en
   // routes through here byte-identically to its old extractOrConjunctionEvents
-  // result. Gated on a KNOWN event after the or-word, so it can NEVER fire on `or`
-  // inside an expression (`when $a or $b changes`, `($count or 0)` — the post-`or`
-  // token there is a variable/number, not an event).
+  // result. Taken only for an event after the or-word, and for most events only
+  // when the re-parse is the handler of the event before it, so it does not fire
+  // on `or` inside an expression (`when $a or $b changes`, `($count or 0)`).
+  let legHasModifier = false;
   {
     const arr = tokens.tokens as LanguageToken[];
     const commands = commandWordsFor(language);
@@ -519,30 +515,45 @@ export function parseInternal(state: ParserState, input: string, language: strin
       // pl, so a language-blind surface match reads `zwiększ #score o 10` as a
       // conjunction.
       if (!isOrWordToken(t, language)) continue;
-      const evTok = arr[i + 1];
-      const evNorm = (evTok.normalized ?? evTok.value).toLowerCase();
-      // A custom event (`on click or foo`) too, when the head's own event stands
-      // right before the or-word: a known one, or a bare name opening the input,
-      // where a verb-final head starts (ja `foo または barで …` read back as
-      // `on bar log foo or 1`, silently). Never an operand (`$a or $b`), and only
-      // adopted below when what is left still parses as a handler.
-      const prev = arr[i - 1];
-      const isName = (t: LanguageToken | undefined): boolean =>
-        t !== undefined && t.kind === 'identifier' && /^[\p{L}_][\p{L}\p{N}_:-]*$/u.test(t.value);
-      const customLeg =
-        isName(evTok) &&
-        prev !== undefined &&
-        (KNOWN_EVENTS.has((prev.normalized ?? prev.value).toLowerCase()) ||
-          (i === 1 && isName(prev)));
-      if (!KNOWN_EVENTS.has(evNorm) && !customLeg) break;
-      const legName = customLeg && !KNOWN_EVENTS.has(evNorm) ? evTok.value : evNorm;
-      // Optional trailing `[filter]` selector token (`keypress[key=="Enter"]`
-      // tokenizes as `keypress` + `[key=="Enter"]`).
-      let lastIdx = i + 1;
+      // The leg, and its `[filter]`: the next token (`keypress` + `[key=="Enter"]`),
+      // or glued to a name the tokenizer does not know (ja `touchstart[shiftKey]`).
+      const glued =
+        arr[i + 1].kind === 'identifier' ? /^([^[]+)(\[.*\])$/s.exec(arr[i + 1].value) : null;
+      const leg = glued ? { ...arr[i + 1], value: glued[1] } : arr[i + 1];
       const filterTok = arr[i + 2];
-      if (filterTok && filterTok.kind === 'selector' && filterTok.value.startsWith('[')) {
-        lastIdx = i + 2;
+      const filtered = !glued && filterTok?.kind === 'selector' && filterTok.value.startsWith('[');
+      const filter = glued?.[2] ?? (filtered ? filterTok.value : '');
+      const lastIdx = filtered ? i + 2 : i + 1;
+
+      // What follows the leg can be its own: a source (`on click or submit from
+      // #b` listens for submit on #b, click on me), parameters, a `debounced at`.
+      // Excised, the leg left them to the first event. A leg has nowhere to keep
+      // them, so the list is not read here, and the caller is told what was not.
+      // (After a verb-final head they are the first event's, where the renderer
+      // writes them: ja `クリック または キーアップで debounced at 200ms`.)
+      const after = arr[lastIdx + 1];
+      const modifiersFollow = tryGetProfile(language)?.roleMarkers?.source?.position !== 'after';
+      if (after?.value === '(' && after.position.start === arr[lastIdx].position.end) break;
+      if (modifiersFollow && isSourceMarkerToken(after, language)) break;
+      if (modifiersFollow && after && isTimedModifierWord(after)) {
+        legHasModifier = true;
+        break;
       }
+
+      // Any event is a leg when the head's own event stands right before the
+      // or-word: a DOM event, or a bare name opening the input, where a verb-final
+      // head starts (ja `foo または barで …` read back as `on bar log foo or 1`,
+      // silently). Never an operand (`$a or $b`), and only adopted below when what
+      // is left parses as that event's handler: many events are variables' names
+      // too (`if error or message`).
+      const prev = arr[i - 1];
+      const isName = (t: LanguageToken): boolean =>
+        t.kind === 'identifier' && /^[\p{L}_][\p{L}\p{N}_:-]*$/u.test(t.value);
+      const headEvent = domEventName(prev, language);
+      const legEvent = domEventName(leg, language);
+      const known = legEvent !== undefined && KNOWN_EVENTS.has(legEvent);
+      const headed = headEvent !== undefined || (i === 1 && isName(prev));
+      if (!known && !(headed && (legEvent !== undefined || isName(leg)))) break;
       const exciseStart = arr[i].position.start;
       const exciseEnd = arr[lastIdx].position.end;
       const reduced = (
@@ -553,11 +564,18 @@ export function parseInternal(state: ParserState, input: string, language: strin
       if (reduced && reduced !== parseInput) {
         try {
           const reparsed = state.parse(reduced, language);
-          if (reparsed && reparsed.kind === 'event-handler') {
+          const confirmed =
+            known ||
+            headEvent === undefined ||
+            handlerEventName(reparsed)?.toLowerCase() === headEvent;
+          if (reparsed && reparsed.kind === 'event-handler' && confirmed) {
             // The filter stays glued to its leg, as the main event's does
             // (`keydown[key=="Escape"]`): it was excised with the leg and lost.
-            (reparsed as { additionalEvents?: SemanticValue[] }).additionalEvents = [
-              { type: 'literal', value: lastIdx > i + 1 ? legName + filterTok.value : legName },
+            // The legs after this one are the re-parse's, read the same way.
+            const handler = reparsed as { additionalEvents?: SemanticValue[] };
+            handler.additionalEvents = [
+              { type: 'literal', value: (legEvent ?? leg.value) + filter },
+              ...(handler.additionalEvents ?? []),
             ];
             const result = modifiers
               ? applyModifiers(reparsed as EventHandlerSemanticNode, modifiers)
@@ -589,7 +607,7 @@ export function parseInternal(state: ParserState, input: string, language: strin
   // is left untouched.
   {
     const lift = findEventModifierPhrase(tokens.tokens as LanguageToken[]);
-    if (lift) {
+    if (lift && !legHasModifier) {
       const reduced = (
         parseInput.slice(0, lift.start).trimEnd() +
         ' ' +

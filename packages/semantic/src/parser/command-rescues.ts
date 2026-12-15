@@ -24,8 +24,8 @@ import { isOrWordToken } from './utils/or-words';
 import { NOT_THROW_BY_LANG } from './utils/not-throw';
 import { GRAMMAR_WORDS, grammarWordForms } from './utils/grammar-words';
 import { NODE_CHILD_FIELDS, type NodeChildren } from './parse-diagnostics';
-import { eventNameTranslations, normalizeEventName } from '../patterns/event-handler';
-import { KNOWN_EVENTS, WAITABLE_EVENT_WORDS, matchEventParamPhrase } from './event-words';
+import { matchEventParamPhrase } from './event-words';
+import { domEventName, isSourceMarkerToken } from './event-heads';
 import type { ParseFn } from './parse-fn';
 
 /**
@@ -635,28 +635,12 @@ export function tryWaitAlternatives(
     !!t && (t.normalized ?? t.value).toLowerCase() === 'wait';
   if (!arr.some(t => isWait(t))) return null;
   const norm = (t: LanguageToken): string => (t.normalized ?? t.value).toLowerCase();
-  /** The English event a token names: its keyword, or a native the head reads (es `ratónmover`). */
-  const eventOf = (t: LanguageToken | undefined): string | undefined => {
-    if (!t) return undefined;
-    const known = (e: string) => KNOWN_EVENTS.has(e) || WAITABLE_EVENT_WORDS.has(e);
-    // An identifier's normalized form is a stem, not an English word: tr and
-    // tl strip `-in` from `focusin`, which is not `focus`.
-    const word = t.kind === 'identifier' ? t.value.toLowerCase() : norm(t);
-    if (known(word)) return word;
-    const english = eventNameTranslations[language]?.[t.value];
-    if (english) return english;
-    const native = normalizeEventName(t.value, language);
-    return known(native) ? native : undefined;
-  };
+  const eventOf = (t: LanguageToken | undefined): string | undefined => domEventName(t, language);
   const isDuration = (t: LanguageToken | undefined): boolean =>
     !!t && /^\d+(?:\.\d+)?(?:ms|s)$/.test(t.value);
-  const marker = tryGetProfile(language)?.roleMarkers?.source;
-  const markerForms = new Set(
-    [marker?.primary, ...(marker?.alternatives ?? [])].filter(Boolean).map(w => w!.toLowerCase())
-  );
   const isSourceMarker = (t: LanguageToken | undefined): boolean =>
-    !!t && ((t.normalized ?? '') === 'source' || markerForms.has(t.value.toLowerCase()));
-  const prepositional = marker?.position !== 'after';
+    isSourceMarkerToken(t, language);
+  const prepositional = tryGetProfile(language)?.roleMarkers?.source?.position !== 'after';
   // The wait verb next to the run, on the side the language puts it. Verb
   // first, within two tokens before it (`wait keyup`, `wait for keyup`): only
   // the wait's own words sit there. Verb-final, directly after it or across
