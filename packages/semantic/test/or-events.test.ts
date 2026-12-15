@@ -11,12 +11,33 @@
  * languages (measured), so the renderer writes it there.
  */
 import { describe, it, expect } from 'vitest';
-import { parse, render, buildAST, localizeEventName } from '../src/index';
+import { parse, render, buildAST, localizeEventName, translate } from '../src/index';
 import { OR_WORDS_BY_LANG } from '../src/parser/utils/or-words';
 
 const FOREIGN = [
-  'ar', 'bn', 'de', 'es', 'fr', 'he', 'hi', 'id', 'it', 'ja', 'ko', 'ms',
-  'pl', 'pt', 'qu', 'ru', 'sw', 'th', 'tl', 'tr', 'uk', 'vi', 'zh',
+  'ar',
+  'bn',
+  'de',
+  'es',
+  'fr',
+  'he',
+  'hi',
+  'id',
+  'it',
+  'ja',
+  'ko',
+  'ms',
+  'pl',
+  'pt',
+  'qu',
+  'ru',
+  'sw',
+  'th',
+  'tl',
+  'tr',
+  'uk',
+  'vi',
+  'zh',
 ] as const;
 
 const SHAPES = {
@@ -28,7 +49,10 @@ const SHAPES = {
 };
 
 function events(node: ReturnType<typeof parse>): string[] {
-  const n = node as { roles: Map<string, { value?: unknown }>; additionalEvents?: { value?: unknown }[] };
+  const n = node as {
+    roles: Map<string, { value?: unknown }>;
+    additionalEvents?: { value?: unknown }[];
+  };
   return [n.roles.get('event')?.value, ...(n.additionalEvents ?? []).map(e => e.value)].map(String);
 }
 
@@ -62,18 +86,11 @@ describe('an or-leg directly follows its event word', () => {
   });
 });
 
-// A custom event is no KNOWN event, so the head's excision passes it by and the
-// extractor that runs after the head pattern reads it. That extractor now runs
-// only directly after the event (a fused `if` pattern left it inside the
-// condition, and ms `apabila click jika r atau q` gained an event `q`:
-// condition-words.test.ts), and keeps the name's case, which the DOM matches
-// exactly (it lowercased `myEvent`). bn/ja/tr/zh throw on a custom leg and
-// it/ko/th drop it, on main as well (filed).
-const CUSTOM_LEG_BROKEN = new Set(['bn', 'it', 'ja', 'ko', 'th', 'tr', 'zh']);
-
+// The name keeps its case, which the DOM matches exactly (it lowercased
+// `myEvent`). More of these in or-custom-event.test.ts.
 describe('a custom event after `or`', () => {
   const src = 'on click or myEvent add .x to me';
-  it.each(FOREIGN.filter(l => !CUSTOM_LEG_BROKEN.has(l)))('%s', language => {
+  it.each(FOREIGN)('%s', language => {
     const foreign = render(parse(src, 'en')!, language);
     expect(render(parse(foreign, language)!, 'en'), foreign).toBe(src);
   });
@@ -105,7 +122,11 @@ describe('an `or` in the body stays out of the head', () => {
 describe('buildAST binds what core binds', () => {
   it('every event, in `events`', () => {
     const { ast } = buildAST(parse(SHAPES.plain, 'en')!);
-    expect(ast).toMatchObject({ type: 'eventHandler', event: 'click', events: ['click', 'keydown'] });
+    expect(ast).toMatchObject({
+      type: 'eventHandler',
+      event: 'click',
+      events: ['click', 'keydown'],
+    });
   });
 
   it('a leg’s filter as the condition, not as part of its name', () => {
@@ -124,5 +145,95 @@ describe('buildAST binds what core binds', () => {
       condition: { type: 'binaryExpression', operator: '==' },
     });
     expect(ast).not.toHaveProperty('events');
+  });
+});
+
+// The readers took a leg's English name from a list of 18 events and from the
+// tokenizer, and neither knows most DOM events' native words. Spanish wrote
+// `al clic o toqueempezar` for `on click or touchstart` and read it back as an
+// event named `toqueempezar`, which never fires, with nothing said. The longer
+// lists kept only their first two events, in English too.
+describe('every leg is the event the source names', () => {
+  const LISTS = [
+    'on click or touchstart toggle .active',
+    'on touchstart or touchend toggle .active',
+    'on click or mouseenter toggle .active',
+    'on click or pointerdown toggle .active',
+    'on click or keypress toggle .active',
+    'on click or unload toggle .active',
+    // `focusin` is not `focus`: tr and tl stem it to that.
+    'on click or focusin toggle .active',
+    'on click or touchstart[shiftKey] toggle .active',
+    'on click or keyup or touchstart toggle .active',
+    'on click or touchstart or keydown or myEvent toggle .active',
+  ];
+  describe.each(LISTS)('%s', src => {
+    it.each(['en', ...FOREIGN])('%s', language => {
+      const foreign = translate(src, 'en', language);
+      expect(translate(foreign, language, 'en'), foreign).toBe(src);
+    });
+  });
+
+  // The second reader of a leg, which a custom first event reaches.
+  it.each([
+    ['tl', 'on foo or focusin toggle .active'],
+    ['tr', 'on foo or focusin toggle .active'],
+    ['es', 'on foo or touchstart toggle .active'],
+    ['fr', 'on foo or keypress toggle .active'],
+  ])('%s, after a custom event: %s', (language, src) => {
+    expect(translate(translate(src, 'en', language), language, 'en')).toBe(src);
+  });
+
+  it('a native word typed by hand is the DOM event', () => {
+    expect(translate('al clic o toqueempezar alternar .active', 'es', 'en')).toBe(LISTS[0]);
+    expect(translate('wenn Klick oder Berührungstart umschalten .active', 'de', 'en')).toBe(
+      LISTS[0]
+    );
+  });
+});
+
+// Upstream and the engine read what follows an event as that event's: `on click
+// or submit from #b` listens for submit on #b and for click on me. A leg has
+// nowhere to keep it, and it went to the first event in every language.
+describe('what belongs to a later event is refused, never moved to the first', () => {
+  it.each([
+    'on click or submit from #b toggle .active',
+    'on click or touchstart from #b toggle .active',
+    'on click or keyup(key) log key',
+    'on click or keyup debounced at 200ms toggle .active',
+    'on click or touchstart throttled at 200ms toggle .active',
+  ])('%s', src => {
+    for (const language of ['en', ...FOREIGN]) {
+      expect(() => translate(src, 'en', language), language).toThrow(/would lose part/);
+    }
+  });
+
+  // Before the `or` it is the first event's. A verb-final head writes it after the
+  // list all the same (ja `クリック または キーアップで debounced at 200ms`).
+  it.each(['en', ...FOREIGN])("%s keeps the first event's own modifier", language => {
+    const src = 'on click debounced at 200ms or keyup toggle .active';
+    const foreign = translate(src, 'en', language);
+    expect(translate(foreign, language, 'en'), foreign).toBe(src);
+  });
+
+  it('read from Spanish too', () => {
+    expect(() => translate('al clic o envío de #b alternar .active', 'es', 'en')).toThrow(
+      /would lose part/
+    );
+  });
+});
+
+// Most of these event names are ordinary variables' names.
+describe('an `or` that joins no events stays in its condition', () => {
+  it.each([
+    'on click if error or message toggle .active end',
+    'on click if touchstart or touchend toggle .active end',
+    'on click toggle .active unless drag or drop',
+  ])('%s', src => {
+    for (const language of ['en', ...FOREIGN]) {
+      const foreign = translate(src, 'en', language);
+      expect(parse(foreign, language), foreign).not.toHaveProperty('additionalEvents');
+      expect(translate(foreign, language, 'en').replace(/\s+/g, ' '), foreign).toBe(src);
+    }
   });
 });

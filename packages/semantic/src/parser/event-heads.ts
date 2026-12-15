@@ -7,11 +7,17 @@
  * Moved out of `semantic-parser.ts` (M3 (d), docs-internal/MULTILINGUAL_NEXT_STEPS.md);
  * the bodies are unchanged.
  */
-import type { EventHandlerSemanticNode, SemanticValue, LanguageToken } from '../types';
+import type {
+  EventHandlerSemanticNode,
+  SemanticNode,
+  SemanticRole,
+  SemanticValue,
+  LanguageToken,
+} from '../types';
 import { tokenize as tokenizeInternal } from '../tokenizers';
 import { tryGetProfile } from '../registry';
 import { isOrWordToken } from './utils/or-words';
-import { eventNameTranslations } from '../patterns/event-handler';
+import { eventNameTranslations, normalizeEventName } from '../patterns/event-handler';
 import { KNOWN_EVENTS, WAITABLE_EVENT_WORDS, matchEventParamPhrase } from './event-words';
 
 /**
@@ -430,6 +436,45 @@ export function applyModifiers(
 }
 
 /**
+ * The DOM event a token names, in English: its keyword, or a native the head
+ * reads (es `toqueempezar`, an identifier to its tokenizer). `undefined` for any
+ * other word, a custom event's name among them.
+ */
+export function domEventName(
+  token: LanguageToken | undefined,
+  language: string
+): string | undefined {
+  if (!token) return undefined;
+  const known = (e: string) => KNOWN_EVENTS.has(e) || WAITABLE_EVENT_WORDS.has(e);
+  // An identifier's normalized form is a stem, not an English word: tr and
+  // tl strip `-in` from `focusin`, which is not `focus`.
+  const word = (
+    token.kind === 'identifier' ? token.value : (token.normalized ?? token.value)
+  ).toLowerCase();
+  if (known(word)) return word;
+  const english = eventNameTranslations[language]?.[token.value];
+  if (english) return english;
+  const native = normalizeEventName(token.value, language);
+  return known(native) ? native : undefined;
+}
+
+/** The event a handler was read with, as its role holds it: a known one's value, a name's raw text. */
+export function handlerEventName(node: SemanticNode | null | undefined): string | undefined {
+  const event = node?.roles.get('event' as SemanticRole);
+  if (event?.type === 'expression') return event.raw;
+  return event && 'value' in event ? String(event.value) : undefined;
+}
+
+/** A word that opens or closes a source phrase in `language` (`from`, es `de`, ja `から`). */
+export function isSourceMarkerToken(token: LanguageToken | undefined, language: string): boolean {
+  if (!token) return false;
+  if (token.normalized === 'source') return true;
+  const marker = tryGetProfile(language)?.roleMarkers?.source;
+  const word = token.value.toLowerCase();
+  return [marker?.primary, ...(marker?.alternatives ?? [])].some(w => w?.toLowerCase() === word);
+}
+
+/**
  * Extract "or" conjunction events from the token stream.
  * If the next tokens follow the pattern "or EVENT [or EVENT ...]",
  * consume them and return the additional event values.
@@ -438,7 +483,7 @@ export function applyModifiers(
  */
 export function extractOrConjunctionEvents(
   tokens: Pick<ReturnType<typeof tokenizeInternal>, 'peek' | 'advance' | 'mark' | 'reset'>,
-  _language: string
+  language: string
 ): SemanticValue[] {
   const additionalEvents: SemanticValue[] = [];
 
@@ -447,7 +492,7 @@ export function extractOrConjunctionEvents(
     const orToken = tokens.peek();
     if (!orToken) break;
 
-    if (!isOrWordToken(orToken, _language)) {
+    if (!isOrWordToken(orToken, language)) {
       tokens.reset(mark);
       break;
     }
@@ -463,10 +508,14 @@ export function extractOrConjunctionEvents(
       break;
     }
 
-    // A native event name normalizes to the English one (`clic` → `click`);
-    // a custom one keeps its case, which the DOM matches exactly: lowercased,
-    // a translated `on click or myEvent` listened for `myevent`.
-    const eventName = eventToken.normalized || eventToken.value;
+    // A native event name reads as the English one (`clic` → `click`); a custom
+    // one keeps its case, which the DOM matches exactly: lowercased, a
+    // translated `on click or myEvent` listened for `myevent`.
+    const custom =
+      eventToken.kind === 'identifier'
+        ? eventToken.value
+        : eventToken.normalized || eventToken.value;
+    const eventName = domEventName(eventToken, language) ?? custom;
 
     // Accept it as an event (could be native or English event name)
     tokens.advance();

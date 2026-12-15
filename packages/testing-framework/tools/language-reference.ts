@@ -147,6 +147,7 @@ const PAGE_EXAMPLES: ReadonlyArray<readonly [group: string, source: string]> = [
   [WHOLE, 'on change put my value into #preview'],
   [WHOLE, 'on scroll from window add .scrolled to #header'],
   [WHOLE, 'on keydown from document log event.key'],
+  [WHOLE, 'on click or touchstart toggle .open on #menu'],
   [WHOLE, 'on load repeat forever toggle .on then wait 1s end'],
   [WHOLE, 'on click fetch /api/user as json then put its name into #name'],
   [PLACES, 'add .open to first <li/> in #list'],
