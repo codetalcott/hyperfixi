@@ -45,7 +45,7 @@
     "@lokascript/domains": "^7.2.0",
     "@lokascript/framework": "^7.6.0",
     "@lokascript/semantic": "^7.6.0",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "glob": "^14.0.6"
   },
   "peerDependencies": {
@@ -88,7 +88,7 @@
     "@lokascript/compilation-service": "^7.6.0",
     "@lokascript/framework": "^7.6.0",
     "@lokascript/semantic": "^7.6.0",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^5.0.0",
